@@ -1,55 +1,49 @@
-# SESI 3 - Shaolin Cup (best-soccer-game-20261207-1600)
+# SESI 4 - Shaolin Cup (best-soccer-game-20261207-1600)
 
-Brief sesi ini: lanjutkan proyek dari repo `/tmp/shaolin-soccer` (kalau /tmp terhapus, launcher
-meng-clone `https://github.com/unaykuhy/shaolin-soccer` dulu). JANGAN submit tanpa perintah
-eksplisit user. JANGAN jalankan `makefun record` (bounty ini bukan strict-transcripts).
+Ringkasan kerja Sesi 4 (8 Des 2026), commit `4815951` di `master`
+(`unaykuhy/shaolin-soccer`). Bounty tutup Rabu, 9 Des 2026 00:00 WITA. JANGAN submit tanpa
+perintah eksplisit user; JANGAN jalankan `makefun record` untuk bounty ini.
 
-## Keadaan per akhir Sesi 2 (8 Des 2026, commit 9db9146 + commit dokumen ini)
-- Game 3D WebGL LENGKAP di `game/` (Three.js 0.180.0 vendored di `game/vendor/`):
-  - `game/index.html` + `game/src/{main,match,hud,input,config,random,teams,characters,stadium,ball,officials,ai,textures}.js`
-  - Stadion candi 4 tribun penonton, VIP/komentator/bangku di tribun utama, floodlight, LED board,
-    papan skor besar, gawang + jaring, wasit di lapangan + 2 hakim garis.
-  - 11v11 Iron Palm FC (1-11, kiper 1) vs Black Lotus FC (12-22, kiper 12), nomor di dada + punggung.
-  - Karakter prosedural lathe (TANPA CapsuleGeometry): torso meruncing, paha > betis, lengan atas >
-    lengan bawah, tangan berjari, sepatu, wajah (mata/hidung/mulut/alis), rambut, lipatan kain.
-  - Match state machine: kickoff, play, gol, restart (throw-in/korner/goal kick), half time (tukar
-    sisi), full time; jam 90 menit game (2 x 150 detik nyata), skor, possession, shots, passes.
-  - Kontrol: WASD/panah, Shift sprint (+stamina), Spasi/E pass, mouse aim, tahan klik kiri = tembak
-    (charge), Q ganti pemain, P pause. Wasit bisa kartu kuning, hakim garis angkat bendera.
-  - HUD broadcast: scoreboard + jam, possession bar, kartu pemain, ticker, banner GOAL, overlay
-    title/pause/half time/full time.
-- `screenshots/`: 4 JPEG asli 1280x720 (cover = aksi, gol, kickoff, full time), semuanya < 256 KiB.
-- `main.ts` + `vendor/makefun-game.ts` (tidak diubah) menghasilkan dossier; dijalankan 2x
-  byte-identik (914.088 byte dossier, game 841 KB, 20 entri).
-- Ensure + cron auto-start sudah dipasang: `~/workspace/tools/ensure-shaolin-soccer.sh`,
-  launcher `~/workspace/tools/shaolin-sesi-3-launch-subq.sh`, cron
-  `~/workspace/cron.d/runonce/shaolin-soccer-sesi-3__runonce@2026-12-08T03:45:00.md` dan
-  `~/workspace/cron.d/minutely/shaolin-soccer-ensure__interval@6h.md`.
+## Yang diperbaiki
+- **Kamera** (`game/src/main.js`): kamera broadcast diturunkan dari y 40/z 76 ke y 18/z 66,
+  FOV 54, target sedikit ke bawah. Kickoff dan full time tetap menampilkan KEDUA gawang.
+  - Hero cover (`?shot=action`) memakai sudut dekat (y 6.5/z 17) supaya wajah, kit, dan nomor
+    pemain terbaca, dengan gawang penyerangan di latar.
+  - Gol (`match.state === 'goal'`) sekarang kamera selebrasi dekat yang mengikuti `match.scorer`;
+    scorer dan rekan-rekannya ditempatkan di depan gawang untuk staging screenshot.
+- **Detail Shaolin** (`game/src/stadium.js`):
+  - Pagoda besar 6 tingkat di belakang tribun utama (skala 1.75 dan 1.35) plus satu pagoda
+    samping (0.85): atap jade, badan merah, balkon, jendela krem, ujung atap melengkung,
+    lampu gantung, spire emas.
+  - Deretan lampion merah menyala dengan tali, cap emas, dan tassel di keempat tribun.
+  - Fasia merah di bawah atap tribun.
+- **HUD** (`game/index.html`): banner GOAL diperkecil dan dinaikkan supaya tidak menutupi
+  pemain/gawang. Semua elemen UI tetap terisi (skor, jam, tim, possession, menu, overlay).
 
-## Verifikasi cepat
-```bash
-cd /tmp/shaolin-soccer
-node serve.ts &                      # lalu buka http://localhost:8080
-mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts && ls -la out
-# screenshot ulang (butuh Playwright dari workspace lain):
-#   NODE_PATH=/home/hatch/workspace/token-radar-01-fresh/node_modules node <script-shots.cjs>
-#   halaman mendukung ?shot=kickoff|action|goal|fulltime (render deterministik, window.__shotReady)
-```
-- Playtest headless di mesin ini lambat (SwiftShader ~2 detik/frame) - itu lingkungan, bukan game.
-  Uji logika lewat `window.__shaolin.match` (movement/pass/shot/goal/restart/full match sudah lulus).
-- Batas: `game/` <= 993 entri & <= 48 MiB; index.html <= 1 MiB; screenshot <= 256 KiB,
-  panjang <= 1280 & pendek >= 480; dossier <= 1.5 MiB.
+## Screenshot
+Empat JPEG 1280x720 di `screenshots/`, semuanya < 256 KiB:
+`1-cover.jpg` (aksi dekat), `2-goal.jpg` (selebrasi), `3-kickoff.jpg` (broadcast, 2 gawang),
+`4-fulltime.jpg` (overlay full time, 2 gawang).
+Salinan cadangan yang tahan restart: `~/workspace/shaolin_sesi4_1-cover.jpg` dst.
 
-## Sisa pekerjaan (opsional, untuk kualitas)
-1. Playtest nyata di browser ber-GPU bila tersedia; cek feel pass/shot/stamina dan sesuaikan
-   `PHYSICS`/`AI` bila perlu. Frekuensi gol simulasi AI masih rendah (0-1 per 90 menit).
-2. Polish yang layak: animasi tackling/stumble, variasi hairstyle lebih banyak, crowd wave saat gol
-   (bodies/heads InstancedMesh dinaikkan saat `cheer`), suara WebAudio (peluit/tepuk) bila mau.
-3. Regenerasi screenshot setelah perubahan visual apa pun, lalu ulangi cek dossier 2x byte-identik.
+## Verifikasi Sesi 4
+- `MAKEFUN_OUTPUT_DIR=out1 node main.ts` dua kali: dossier byte-identik
+  (`sha256 29cb69eb...f441a738`, 1.196.409 byte).
+- `game/` 872 KB, 19 entri; `game/index.html` 13.229 byte; tidak ada file > batas.
+- Playtest singkat di Chromium/SwiftShader: 0 console error.
+- `vendor/makefun-game.ts` tidak diubah.
 
-## Bundle/submit (HANYA atas perintah user)
+## Sisa pekerjaan / catatan
+- Secara fisika, 22 pemain 1.8 m tidak bisa tampil besar sekaligus dengan kedua gawang dalam
+  satu frame broadcast. Untuk screenshot, cover dan gol sengaja memakai sudut dekat; kickoff
+  dan full time memakai sudut lebar dengan kedua gawang. Kalau user ingin pemain lebih besar
+  lagi di shot lebar, opsinya adalah menaikkan skala visual pemain (melanggar skala 1.8 m)
+  atau menambah inset kamera taktis.
+- Playtest GPU nyata masih disarankan untuk feel pass/shot/stamina.
+
+## Bundle (HANYA atas perintah user)
 ```bash
 makefun bundle --harness claude-code --model subq-savant-1.4 --provider subq --effort max \
-  --claude-dir ~/.claude-subq   # verifikasi nama harness dari kit saat itu
+  --claude-dir ~/.claude-subq
 ```
 `handed_over_places: none`, `entry_fee: null`. Maks 10 submit/hari, 20 total.
