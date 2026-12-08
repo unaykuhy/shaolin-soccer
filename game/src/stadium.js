@@ -167,21 +167,67 @@ function buildGoal(scene, side) {
   return { group, gx, dir };
 }
 
-function buildCrowd(parent, stand, rng, sectionColors) {
-  // seated spectators on every row of a stand, as two instanced meshes
-  const rows = stand.rows;
-  const length = stand.length;
-  const perRow = Math.floor(length / 0.62);
+// One continuous oval bowl: tiered red-orange seating inside a golden
+// vertical-slat facade, with the Shaolin lantern ring under the roof.
+function buildBowl(parent, { a0 = 60, b0 = 39, rows = 22, rowDepth = 0.95, rowRise = 0.42, seg = 128, seed = 1 } = {}) {
+  const rng = makeRng(seed);
+  const group = new THREE.Group();
+  parent.add(group);
+
+  // pitch-side wall
+  const front = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1.5, seg, 1, true), std(0x8a2416, { roughness: 0.9 }));
+  front.scale.set(a0, 1, b0);
+  front.position.y = 0.75;
+  front.material.side = THREE.DoubleSide;
+  group.add(front);
+
+  // tiered seats: bright red-orange at the front fading to warm yellow at the rim
+  const cIn = new THREE.Color(0xd8320f);
+  const cMid = new THREE.Color(0xef7014);
+  const cOut = new THREE.Color(0xf2c027);
+  const rowList = [];
+  let y = 0.9;
+  for (let i = 0; i < rows; i++) {
+    if (i === 13) y += 0.8; // walkway between the two tiers
+    const ra = a0 + i * rowDepth;
+    const rb = b0 + i * rowDepth;
+    const raN = a0 + (i + 1) * rowDepth;
+    const rbN = b0 + (i + 1) * rowDepth;
+    const k = i / (rows - 1);
+    const col = k < 0.55 ? cIn.clone().lerp(cMid, k / 0.55) : cMid.clone().lerp(cOut, (k - 0.55) / 0.45);
+    const f = Math.min(0.2, rowDepth / ((raN + rbN) / 2));
+    const tread = new THREE.Mesh(new THREE.RingGeometry(1 - f, 1, seg, 1), std(col.getHex(), { roughness: 0.85 }));
+    tread.rotation.x = -Math.PI / 2;
+    tread.scale.set(raN, rbN, 1);
+    tread.position.y = y;
+    group.add(tread);
+    const riser = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, rowRise, seg, 1, true), std(col.clone().multiplyScalar(0.8).getHex(), { roughness: 0.9 }));
+    riser.scale.set(raN, 1, rbN);
+    riser.position.y = y + rowRise / 2;
+    riser.material.side = THREE.DoubleSide;
+    group.add(riser);
+    rowList.push({ ra, rb, y });
+    y += rowRise;
+  }
+
+  // a light scattering of spectators so the seat gradient still reads
   const spots = [];
-  for (let i = 0; i < rows.length; i++) {
-    for (let j = 0; j < perRow; j++) {
-      if (rng.chance(0.12)) continue;
-      const lx = -length / 2 + 0.4 + j * 0.62 + rng.range(-0.12, 0.12);
-      const y = rows[i].y;
-      const lz = rows[i].z + rng.range(-0.15, 0.15);
-      const section = Math.min(sectionColors.length - 1, Math.floor(((lx + length / 2) / length) * sectionColors.length));
-      const palette = sectionColors[section];
-      spots.push({ lx, y, lz, color: palette[Math.floor(rng.next() * palette.length)], scale: rng.range(0.85, 1.12), rot: rng.range(-0.5, 0.5) });
+  const palette = [0xc9301c, 0xe25a18, 0xf0a020, 0xf2d060, 0x8a1e12, 0x141a30, 0xe8e0c8, 0x2f7d4f];
+  for (const row of rowList) {
+    let dist = 0;
+    let px = row.ra;
+    let pz = 0;
+    const step = 0.02;
+    for (let t = step; t <= Math.PI * 2 + step; t += step) {
+      const x = row.ra * Math.cos(t);
+      const z = row.rb * Math.sin(t);
+      dist += Math.hypot(x - px, z - pz);
+      px = x;
+      pz = z;
+      if (dist < 0.9) continue;
+      dist = 0;
+      if (!rng.chance(0.34)) continue;
+      spots.push({ x, y: row.y, z, rot: Math.atan2(-Math.sin(t) / row.rb, -Math.cos(t) / row.ra) + Math.PI, color: palette[Math.floor(rng.next() * palette.length)], scale: rng.range(0.85, 1.1) });
     }
   }
   const bodyGeo = new THREE.CylinderGeometry(0.15, 0.2, 0.54, 6);
@@ -194,137 +240,109 @@ function buildCrowd(parent, stand, rng, sectionColors) {
   const skin = [0xe8c0a0, 0xd0a078, 0xa87550, 0x7c5434, 0x5c3c24];
   for (let i = 0; i < spots.length; i++) {
     const s = spots[i];
-    dummy.position.set(s.lx, s.y + 0.27 * s.scale, s.lz);
-    dummy.rotation.set(0, Math.PI + s.rot, 0);
+    dummy.position.set(s.x, s.y + 0.27 * s.scale, s.z);
+    dummy.rotation.set(0, s.rot, 0);
     dummy.scale.setScalar(s.scale);
     dummy.updateMatrix();
     bodies.setMatrixAt(i, dummy.matrix);
     bodies.setColorAt(i, c.setHex(s.color));
     dummy.position.y = s.y + 0.63 * s.scale;
-    dummy.scale.setScalar(s.scale);
     dummy.updateMatrix();
     heads.setMatrixAt(i, dummy.matrix);
     heads.setColorAt(i, c.setHex(skin[Math.floor(rng.next() * skin.length)]));
   }
-  bodies.castShadow = false;
-  heads.castShadow = false;
-  parent.add(bodies, heads);
-  return { bodies, heads, count: spots.length };
-}
+  group.add(bodies, heads);
 
-function addLanternRow(parent, { length, y, z, count = 14, seed = 1 }) {
-  // A festival string under the roof: warm red paper lanterns with gold caps and tassels.
-  const rng = makeRng(seed);
-  const dummy = new THREE.Object3D();
-  const bodyGeo = new THREE.SphereGeometry(0.42, 10, 8);
-  const capGeo = new THREE.CylinderGeometry(0.17, 0.21, 0.13, 8);
-  const tasselGeo = new THREE.CylinderGeometry(0.025, 0.035, 0.55, 5);
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xc9301c, emissive: 0x8a1606, emissiveIntensity: 1.25, roughness: 0.55 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xe2b24a, emissive: 0x5a3406, emissiveIntensity: 0.45, roughness: 0.35, metalness: 0.5 });
-  const ropeMat = new THREE.MeshStandardMaterial({ color: 0x2a1a12, roughness: 0.9 });
-  const bodies = new THREE.InstancedMesh(bodyGeo, bodyMat, count);
-  const caps = new THREE.InstancedMesh(capGeo, goldMat, count * 2);
-  const tassels = new THREE.InstancedMesh(tasselGeo, goldMat, count);
-  for (let i = 0; i < count; i++) {
-    const lx = -length / 2 + 3 + (i / Math.max(1, count - 1)) * (length - 6);
-    const sway = Math.sin(i * 1.7 + seed) * 0.1;
-    const ly = y - Math.abs(sway) * 0.25;
-    dummy.position.set(lx, ly, z + sway * 0.3);
+  // outer shell: blue-grey plinth and the golden slat facade
+  const af = a0 + rows * rowDepth + 2.2;
+  const bf = b0 + rows * rowDepth + 2.2;
+  const perimeter = Math.PI * (3 * (af + bf) - Math.sqrt((3 * af + bf) * (af + 3 * bf)));
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1.7, seg, 1, true), std(0x64788e, { roughness: 0.8 }));
+  plinth.scale.set(af, 1, bf);
+  plinth.position.y = 0.85;
+  plinth.material.side = THREE.DoubleSide;
+  group.add(plinth);
+
+  const backing = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 14, seg, 1, true), std(0x9a6a10, { roughness: 0.5, metalness: 0.35 }));
+  backing.scale.set(af, 1, bf);
+  backing.position.y = 8.2;
+  backing.material.side = THREE.DoubleSide;
+  group.add(backing);
+
+  const gold = std(0xe0a81c, { roughness: 0.32, metalness: 0.55 });
+  const slats = Math.round(perimeter / 1.15);
+  const slatMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 14.4, 0.62), gold, slats);
+  for (let i = 0; i < slats; i++) {
+    const t = (i / slats) * Math.PI * 2;
+    dummy.position.set(af * Math.cos(t), 7.4, bf * Math.sin(t));
+    dummy.rotation.set(0, Math.atan2(-bf * Math.cos(t), -af * Math.sin(t)), 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    slatMesh.setMatrixAt(i, dummy.matrix);
+  }
+  group.add(slatMesh);
+
+  // roof ring and fascia
+  const roofMat = std(0xf0c22a, { roughness: 0.42, metalness: 0.3 });
+  // The canopy covers the far half and both ends; the near side stays open so the
+  // broadcast camera, which sits just behind that touchline, looks cleanly onto the pitch.
+  const roof = new THREE.Mesh(new THREE.RingGeometry(0.78, 1.0, seg, 1, 0, Math.PI), roofMat);
+  roof.rotation.x = -Math.PI / 2;
+  roof.scale.set(af, bf, 1);
+  roof.position.y = 12.6;
+  group.add(roof);
+  const fascia = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1.5, seg, 1, true), std(0xf2b41e, { roughness: 0.45, metalness: 0.3, extra: { emissive: 0x3a2602, emissiveIntensity: 0.25 } }));
+  fascia.scale.set(af * 1.004, 1, bf * 1.004);
+  fascia.position.y = 11.85;
+  fascia.material.side = THREE.DoubleSide;
+  group.add(fascia);
+  const trim = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.5, seg, 1, true), std(0x8a1e12, { roughness: 0.7 }));
+  trim.scale.set(af * 0.94, 1, bf * 0.94);
+  trim.position.y = 11.45;
+  trim.material.side = THREE.DoubleSide;
+  group.add(trim);
+
+  // Shaolin lantern ring hanging under the roof
+  const lanternCount = Math.round(perimeter / 5.5);
+  const la = af * 0.9;
+  const lb = bf * 0.9;
+  const lanternBodies = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.42, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0xc9301c, emissive: 0x8a1606, emissiveIntensity: 1.25, roughness: 0.55 }),
+    lanternCount,
+  );
+  const lanternCaps = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.17, 0.21, 0.13, 8),
+    new THREE.MeshStandardMaterial({ color: 0xe2b24a, emissive: 0x5a3406, emissiveIntensity: 0.45, roughness: 0.35, metalness: 0.5 }),
+    lanternCount * 2,
+  );
+  for (let i = 0; i < lanternCount; i++) {
+    const t = (i / lanternCount) * Math.PI * 2;
+    const sway = Math.sin(i * 1.7) * 0.12;
+    const lx = la * Math.cos(t);
+    const lz = lb * Math.sin(t);
+    const ly = 10.1 - Math.abs(sway) * 0.3;
     dummy.rotation.set(0, 0, sway * 0.4);
     dummy.scale.set(1, 1.22, 1);
+    dummy.position.set(lx, ly, lz);
     dummy.updateMatrix();
-    bodies.setMatrixAt(i, dummy.matrix);
+    lanternBodies.setMatrixAt(i, dummy.matrix);
     dummy.scale.set(1, 1, 1);
-    dummy.position.set(lx, ly + 0.47, z);
+    dummy.position.set(lx, ly + 0.47, lz);
     dummy.updateMatrix();
-    caps.setMatrixAt(i * 2, dummy.matrix);
-    dummy.position.set(lx, ly - 0.47, z);
+    lanternCaps.setMatrixAt(i * 2, dummy.matrix);
+    dummy.position.set(lx, ly - 0.47, lz);
     dummy.updateMatrix();
-    caps.setMatrixAt(i * 2 + 1, dummy.matrix);
-    dummy.position.set(lx, ly - 0.78, z);
-    dummy.updateMatrix();
-    tassels.setMatrixAt(i, dummy.matrix);
+    lanternCaps.setMatrixAt(i * 2 + 1, dummy.matrix);
   }
-  bodies.instanceMatrix.needsUpdate = true;
-  caps.instanceMatrix.needsUpdate = true;
-  tassels.instanceMatrix.needsUpdate = true;
-  parent.add(bodies, caps, tassels);
-  box(parent, length - 4, 0.045, 0.045, ropeMat, 0, y + 0.62, z);
-}
+  group.add(lanternBodies, lanternCaps);
+  const rope = new THREE.Mesh(new THREE.TorusGeometry(1, 0.014, 4, seg), std(0x2a1a12, { roughness: 0.9 }));
+  rope.rotation.x = Math.PI / 2;
+  rope.scale.set(la, lb, 1);
+  rope.position.y = 10.72;
+  group.add(rope);
 
-function buildStand(parent, { x, z, ry, length, rows = 8, rowDepth = 1.15, rowRise = 0.52, baseY = 0.3, upperRows = 8, roof = true, sectionColors, seed = 1, luxury = false }) {
-  const rng = makeRng(seed);
-  const group = new THREE.Group();
-  group.position.set(x, 0, z);
-  group.rotation.y = ry;
-  parent.add(group);
-
-  const concrete = std(0x8f8b84, { roughness: 0.95 });
-  const dark = std(0x3a3d42, { roughness: 0.8 });
-  const seatMat = std(0x9a978f);
-
-  const rowList = [];
-  // front wall
-  box(group, length + 2, baseY + 0.9, 0.8, concrete, 0, (baseY + 0.9) / 2, -0.4, { receive: true });
-  // lower terrace
-  let y = baseY;
-  for (let i = 0; i < rows; i++) {
-    const h = 0.5;
-    box(group, length, h + 0.02, rowDepth, concrete, 0, y + h / 2, i * rowDepth + rowDepth / 2, { receive: true });
-    rowList.push({ y: y + h, z: i * rowDepth + rowDepth / 2 });
-    y += h * 0.86;
-  }
-  // walkway
-  const walkY = y;
-  box(group, length, 0.24, 2.6, dark, 0, walkY + 0.12, rows * rowDepth + 1.3, { receive: true });
-  // upper terrace
-  y = walkY + 0.5;
-  for (let i = 0; i < upperRows; i++) {
-    const h = 0.5;
-    box(group, length, h + 0.02, rowDepth, concrete, 0, y + h / 2, (rows + 3) * rowDepth + i * rowDepth, { receive: true });
-    rowList.push({ y: y + h, z: (rows + 3) * rowDepth + i * rowDepth });
-    y += h * 0.86;
-  }
-  // back wall
-  const backZ = (rows + 3 + upperRows) * rowDepth;
-  box(group, length + 2, y + 1, 1.2, concrete, 0, (y + 1) / 2, backZ, { receive: true });
-
-  // crowd
-  const crowd = buildCrowd(group, { rows: rowList, length }, rng, sectionColors);
-
-  // roof
-  if (roof) {
-    const roofMat = std(0x2b2f36, { roughness: 0.7, metalness: 0.2 });
-    box(group, length + 4, 0.35, backZ + 2, roofMat, 0, y + 6.2, backZ / 2 - 0.5, { cast: true });
-    box(group, length + 4, 0.6, 0.5, std(0xe8a020, { roughness: 0.6 }), 0, y + 5.8, -1.2);
-    for (let i = 0; i < 6; i++) {
-      const px = -length / 2 + 6 + i * ((length - 12) / 5);
-      box(group, 0.5, 6.2, 0.5, dark, px, y + 3, backZ - 1);
-    }
-    // Shaolin festival trim: a red fascia and a string of glowing lanterns on every stand.
-    box(group, length + 4, 0.45, 0.34, std(0x8a1e12, { roughness: 0.7 }), 0, y + 5.45, -1.45);
-    addLanternRow(group, {
-      length: length - 4,
-      y: y + 4.65,
-      z: -1.75,
-      count: Math.max(8, Math.round(length / 7)),
-      seed: seed * 13,
-    });
-  }
-
-  if (luxury) {
-    // VIP glass box and commentary gantry in the main stand
-    const glass = new THREE.MeshStandardMaterial({ color: 0x8fc3d8, roughness: 0.1, metalness: 0.4, transparent: true, opacity: 0.45 });
-    box(group, 26, 3.2, 3.4, glass, -16, walkY + 2.2, rows * rowDepth + 1.4);
-    box(group, 26, 0.3, 3.6, dark, -16, walkY + 3.9, rows * rowDepth + 1.4);
-    box(group, 26, 0.9, 0.3, std(0x1c2330), -16, walkY + 0.6, rows * rowDepth - 0.2);
-    // commentary booths
-    for (let i = 0; i < 4; i++) {
-      box(group, 4.4, 2.2, 2.8, glass, 8 + i * 5, walkY + 1.8, rows * rowDepth + 1.2);
-      box(group, 4.6, 0.25, 3.0, dark, 8 + i * 5, walkY + 3.0, rows * rowDepth + 1.2);
-    }
-  }
-  return { group, crowd };
+  return { group, crowd: { bodies, heads, count: spots.length } };
 }
 
 function buildPagoda(scene, x, z, scale = 1) {
@@ -520,7 +538,7 @@ function buildDugouts(scene) {
 function buildBigScreen(scene) {
   const screen = screenTexture();
   const group = new THREE.Group();
-  group.position.set(0, 15.5, -62);
+  group.position.set(0, 17.2, -66);
   scene.add(group);
   const frame = std(0x1a1d22, { roughness: 0.6, metalness: 0.3 });
   box(group, 18, 9.6, 0.6, frame, 0, 0, 0);
@@ -558,21 +576,14 @@ export function buildStadium(scene, seed = 1) {
   buildPitch(scene);
   const goals = [buildGoal(scene, -1), buildGoal(scene, 1)];
 
-  const homeColors = [[0xe8a020, 0xf0b840, 0xd89018], [0x8a1e12, 0xe8a020], [0xf0e0b0, 0xe8a020]];
-  const awayColors = [[0x141a30, 0x1c2440], [0xc9a227, 0x141a30], [0xe8e6df, 0x141a30]];
-  const mixColors = [[0xe8a020, 0x141a30, 0xd8d8d0, 0x8a1e12, 0x2a3550]];
-
-  const crowds = [
-    buildStand(scene, { x: 0, z: -40, ry: Math.PI, length: 128, rows: 9, upperRows: 9, sectionColors: homeColors, seed: 11, luxury: true }),
-    buildStand(scene, { x: 0, z: 78, ry: 0, length: 128, rows: 8, upperRows: 7, sectionColors: mixColors, seed: 12 }),
-    buildStand(scene, { x: -64, z: 0, ry: -Math.PI / 2, length: 78, rows: 8, upperRows: 6, sectionColors: homeColors, seed: 13 }),
-    buildStand(scene, { x: 64, z: 0, ry: Math.PI / 2, length: 78, rows: 8, upperRows: 6, sectionColors: awayColors, seed: 14 }),
-  ].map((s) => s.crowd);
+  // One unbroken bowl wrapping the pitch, as in the reference stadium.
+  const bowl = buildBowl(scene, { seed: 11 });
+  const crowds = [bowl.crowd];
 
   // The Shaolin skyline: tall pagodas rise above the main stand, clear of the big screen.
-  buildPagoda(scene, -43, -78, 1.75);
-  buildPagoda(scene, 45, -80, 1.35);
-  buildPagoda(scene, 84, -32, 0.85);
+  buildPagoda(scene, -43, -82, 1.75);
+  buildPagoda(scene, 45, -84, 1.35);
+  buildPagoda(scene, 96, -34, 0.85);
   buildTempleGate(scene, 40, 104, Math.PI);
   buildFloodlights(scene);
   buildLedBoards(scene);
@@ -584,7 +595,7 @@ export function buildStadium(scene, seed = 1) {
   const bannerMat = (text, bg, fg) => new THREE.MeshBasicMaterial({ map: bannerTexture(text, bg, fg), side: THREE.DoubleSide });
   for (let i = 0; i < 5; i++) {
     const b = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.3), bannerMat(['SHAOLIN CUP', 'IRON PALM FC', 'BLACK LOTUS FC', 'TEMPLE STADIUM', 'FAIR PLAY'][i], i % 2 ? '#e8a020' : '#141a30', i % 2 ? '#2a1208' : '#d8b040'));
-    b.position.set(-34 + i * 17, 9.5, -59.6);
+    b.position.set(-34 + i * 17, 10.1, -48.6);
     scene.add(b);
   }
 
