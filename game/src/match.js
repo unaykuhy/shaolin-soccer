@@ -66,6 +66,7 @@ export function createMatch(scene, { seed = 20261208 } = {}) {
     feed: [],
     goalSide: null,
     goalEnd: 0,
+    scorer: null,
     cheer: 0,
     paused: false,
     stats: {
@@ -197,6 +198,7 @@ export function createMatch(scene, { seed = 20261208 } = {}) {
     match.cheer = 1;
     const scorers = allPlayersOf(scorerSide).filter((p) => !p.isKeeper);
     const scorer = nearestOutfield(scorerSide, ball.pos) ?? scorers[0];
+    match.scorer = scorer;
     for (const p of squads[scorerSide].players) p.celebrate = 1;
     for (const p of squads[scorerSide === 'home' ? 'away' : 'home'].players) p.slump = 1;
     officials.whistle();
@@ -536,6 +538,22 @@ export function createMatch(scene, { seed = 20261208 } = {}) {
       ball.pos.set(H - 0.8, 0.5, 2.0);
       goal('home', H);
       for (let i = 0; i < 45; i++) step(1 / 60, NO_INPUT);
+      // Keep the scorer in the foreground of the celebration shot, by the goal he just scored.
+      if (match.scorer) {
+        match.scorer.pos.set(H - 9, 0, 6);
+        match.scorer.facing = -Math.PI / 2;
+        match.scorer.human.group.position.copy(match.scorer.pos);
+        match.scorer.human.group.rotation.y = match.scorer.facing;
+        match.scorer.celebrate = 1;
+        const mates = squads.home.players.filter((p) => !p.isKeeper && p !== match.scorer).slice(0, 3);
+        mates.forEach((p, i) => {
+          p.pos.set(H - 12 + i * 2.8, 0, 3.5 + (i % 2) * 4.2);
+          p.facing = -Math.PI / 2;
+          p.human.group.position.copy(p.pos);
+          p.human.group.rotation.y = p.facing;
+          p.celebrate = 1;
+        });
+      }
     } else if (name === 'fulltime') {
       match.clock = 45 * 60;
       match.half = 2;

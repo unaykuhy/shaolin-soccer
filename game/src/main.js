@@ -24,9 +24,9 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.02;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 900);
-camera.position.set(0, 40, 76);
-camera.lookAt(0, 0, 0);
+const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.5, 900);
+camera.position.set(0, 18, 66);
+camera.lookAt(0, 0, 2);
 
 const match = createMatch(scene);
 const hud = createHud(match);
@@ -102,27 +102,33 @@ const wantLook = new THREE.Vector3();
 
 function desiredCamera() {
   const b = match.ball.pos;
-  let x = b.x * 0.10;
-  let y = 36;
-  let z = 74;
-  let lx = b.x * 0.2;
-  let ly = 0;
-  let lz = b.z * 0.08 - 3;
+  let x = b.x * 0.08;
+  let y = 18;
+  let z = 66;
+  let lx = b.x * 0.16;
+  let ly = -1.5;
+  let lz = b.z * 0.06 + 2;
   if (match.state === 'title') {
     const t = performance.now() * 0.00007;
-    x = Math.sin(t) * 9;
-    y = 37 + Math.cos(t * 1.3) * 1.5;
-    z = 74;
+    x = Math.sin(t) * 7;
+    y = 19 + Math.cos(t * 1.3) * 1.2;
+    z = 66;
     lx = 0;
-    lz = 0;
+    lz = 2;
   } else if (match.state === 'goal') {
-    const gx = match.goalEnd;
-    x = gx * 0.42;
-    y = 31;
-    z = 58;
-    lx = gx * 0.8;
-    lz = 0;
-    ly = 1;
+    // Celebration angle from inside the pitch: the scorer fills the foreground
+    // and the goal he has just beaten sits behind him.
+    const gx = match.goalEnd || 1;
+    const dir = Math.sign(gx) || 1;
+    const s = match.scorer;
+    const px = s ? s.pos.x : gx - dir * 6;
+    const pz = s ? s.pos.z : 0;
+    x = px - dir * 7;
+    y = 4.8;
+    z = pz + 9;
+    lx = px;
+    ly = 1.25;
+    lz = pz;
   }
   wantPos.set(x, y, z);
   wantLook.set(lx, ly, lz);
@@ -224,6 +230,14 @@ const shot = new URLSearchParams(window.location.search).get('shot');
 if (shot) {
   match.stage(shot);
   updateCamera(1, true);
+  // The cover is a hero angle: close enough that faces, kits and numbers read,
+  // while the attacking goal and the crowd stay in the background.
+  if (shot === 'action') {
+    camera.fov = 50;
+    camera.updateProjectionMatrix();
+    camera.position.set(20, 6.5, 17);
+    camera.lookAt(31, 1.0, 6.0);
+  }
   readAim();
   updateBallMarker();
   hud.update();
